@@ -1,0 +1,37 @@
+
+name: Build DelayVPN Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Extrair projeto
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "DelayVPN-Windows.zip" -DestinationPath "src" -Force
+          Get-ChildItem -Path "src" -Recurse
+
+      - name: Configurar .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Compilar
+        shell: pwsh
+        run: |
+          $project = Get-ChildItem -Path "src" -Filter "*.csproj" -Recurse | Select-Object -First 1
+          dotnet publish $project.FullName -c Release -r win-x64 --self-contained true -o publish
+
+      - name: Disponibilizar aplicativo
+        uses: actions/upload-artifact@v4
+        with:
+          name: DelayVPN-Windows-x64
+          path: publish/
+          
