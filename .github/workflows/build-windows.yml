@@ -1,4 +1,3 @@
-
 name: Build DelayVPN Windows
 
 on:
@@ -9,29 +8,64 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Baixar repositório
+      - name: Baixar repositorio
         uses: actions/checkout@v4
 
       - name: Extrair projeto
         shell: pwsh
         run: |
+          if (!(Test-Path "DelayVPN-Windows.zip")) {
+            throw "DelayVPN-Windows.zip nao foi encontrado na raiz do repositorio."
+          }
+
           Expand-Archive -Path "DelayVPN-Windows.zip" -DestinationPath "src" -Force
-          Get-ChildItem -Path "src" -Recurse
 
       - name: Configurar .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: "8.0.x"
 
-      - name: Compilar
+      - name: Verificar projeto e dependencias
         shell: pwsh
         run: |
-          $project = Get-ChildItem -Path "src" -Filter "*.csproj" -Recurse | Select-Object -First 1
-          dotnet publish $project.FullName -c Release -r win-x64 --self-contained true -o publish
+          $project = Get-ChildItem -Path "src" -Filter "*.csproj" -Recurse |
+            Select-Object -First 1
+
+          if (!$project) {
+            throw "Nenhum arquivo .csproj foi encontrado dentro do ZIP."
+          }
+
+          $projectDir = Split-Path $project.FullName
+
+          $requiredFiles = @(
+            "Assets\WinDivert.dll",
+            "Assets\WinDivert64.sys"
+          )
+
+          foreach ($relativePath in $requiredFiles) {
+            $fullPath = Join-Path $projectDir $relativePath
+
+            if (!(Test-Path $fullPath)) {
+              throw "Dependencia ausente: $relativePath. O build foi interrompido para evitar gerar um pacote incompleto."
+            }
+          }
+
+      - name: Compilar e publicar
+        shell: pwsh
+        run: |
+          $project = Get-ChildItem -Path "src" -Filter "*.csproj" -Recurse |
+            Select-Object -First 1
+
+          dotnet publish $project.FullName `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -o "$env:GITHUB_WORKSPACE\publish"
 
       - name: Disponibilizar aplicativo
         uses: actions/upload-artifact@v4
         with:
           name: DelayVPN-Windows-x64
           path: publish/
+          if-no-files-found: error
           
